@@ -10,16 +10,16 @@
 
 ### 界面预览
 
-> 以下为**虚构演示数据**的效果图，不含真实日记内容。
+> 真实前端截图；日记正文、篇目预览与用户名等隐私信息已模糊处理。
 
 <p align="center">
-  <img src="docs/screenshots/desktop-calendar.jpg" alt="日历与同日多篇（演示）" width="820" />
+  <img src="docs/screenshots/desktop-calendar.jpg" alt="浅色主题：日历与编辑器" width="820" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/desktop-editor-dark.jpg" alt="深色主题编辑器（演示）" width="820" />
+  <img src="docs/screenshots/desktop-editor-dark.jpg" alt="深色主题：日历与编辑器" width="820" />
   &nbsp;
-  <img src="docs/screenshots/mobile-day-list.jpg" alt="手机端当日篇目（演示）" width="280" />
+  <img src="docs/screenshots/mobile-day-list.jpg" alt="手机端：当日篇目" width="280" />
 </p>
 
 ---
