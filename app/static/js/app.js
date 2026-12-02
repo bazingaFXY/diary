@@ -31,6 +31,7 @@
     monthPickerYear: new Date().getFullYear(),
     monthsWithEntries: {}, // { "2024": Set(1,2,3) } cached lightly
     themePref: localStorage.getItem("diary_theme") || "system", // system | light | dark
+    mobilePane: "list", // list | day | editor (mobile step flow)
   };
 
   function roleLabel(role) {
@@ -393,6 +394,26 @@
   function show(el) { el.classList.remove("hidden"); }
   function hide(el) { el.classList.add("hidden"); }
 
+  function isMobileLayout() {
+    return !!(window.matchMedia && window.matchMedia("(max-width: 900px)").matches);
+  }
+
+  function setMobilePane(pane) {
+    const next = pane === "day" || pane === "editor" ? pane : "list";
+    state.mobilePane = next;
+    const layout = $("#main-layout");
+    if (layout) layout.setAttribute("data-mobile-pane", next);
+  }
+
+  function syncMobileChrome() {
+    if (!isMobileLayout()) {
+      const layout = $("#main-layout");
+      if (layout) layout.removeAttribute("data-mobile-pane");
+      return;
+    }
+    setMobilePane(state.mobilePane || "list");
+  }
+
   function logout(clearOnly) {
     state.token = "";
     localStorage.removeItem(TOKEN_KEY);
@@ -754,6 +775,7 @@
     }
     if (tab === "account") {
       enterAccountMode();
+      if (isMobileLayout()) setMobilePane("list");
       updateGotoDayButton();
       return;
     }
@@ -768,12 +790,15 @@
         openDate(trashDate).catch((e) => {
           $("#editor-meta").textContent = e.message || "加载失败";
         });
+      } else if (isMobileLayout()) {
+        setMobilePane("list");
       }
     } else {
       exitYearMode();
       hide($("#calendar-wrap"));
       show($("#timeline-wrap"));
       loadTimeline(tab);
+      if (isMobileLayout()) setMobilePane("list");
       if (leavingTrash) {
         // Clear trash preview so timeline doesn't keep showing a deleted body.
         applyEntryToEditor(
@@ -1062,6 +1087,7 @@
     hide($("#panel-editor"));
     show($("#panel-year"));
     $("#year-title").textContent = `${state.cal.year} 年`;
+    if (isMobileLayout()) setMobilePane("list");
     await renderYear();
   }
 
@@ -1144,12 +1170,16 @@
       btn.type = "button";
       btn.className = "day-entry-item" + (state.selectedEntryId === row.id ? " active" : "");
       const star = row.is_starred ? " ★" : "";
-      const title = displayEntryLabel(row.title || "", state.selectedDate) || "日志";
+      const label = displayEntryLabel(row.title || "", state.selectedDate) || "日志";
+      const time = row.updated_at ? formatTime(row.updated_at) : "";
       btn.innerHTML = `
-        <div class="label">${escapeHtml(title)}${star}</div>
+        <div class="label">${escapeHtml(label)}${star}</div>
         <div class="preview">${escapeHtml(row.preview || "（空）")}</div>
+        ${time ? `<div class="meta">${escapeHtml(time)}</div>` : ""}
       `;
-      btn.addEventListener("click", () => openEntry(row.id, { dateIso: state.selectedDate }));
+      btn.addEventListener("click", () => {
+        openEntry(row.id, { dateIso: state.selectedDate }).catch((e) => alert(e.message || "打开失败"));
+      });
       box.appendChild(btn);
     });
   }
@@ -1286,8 +1316,8 @@
         if (state.selectedDate === iso) btn.classList.add("selected");
         btn.addEventListener("click", async () => {
           state.cal.month = m;
-          await openDate(iso);
           enterMonthMode();
+          await openDate(iso);
         });
         days.appendChild(btn);
       }
@@ -1377,8 +1407,12 @@
         ${chips.length ? `<div class="meta-chips">${chips.join("")}</div>` : ""}
       `;
       item.addEventListener("click", async () => {
-        if (tab === "trash") await openTrashItem(row);
-        else openEntry(row.id, { dateIso: row.entry_date });
+        if (tab === "trash") {
+          if (isMobileLayout()) setMobilePane("editor");
+          await openTrashItem(row);
+        } else {
+          openEntry(row.id, { dateIso: row.entry_date });
+        }
       });
       list.appendChild(item);
     });
@@ -1420,7 +1454,11 @@
     show($("#panel-list"));
     show($("#panel-editor"));
     state.calMode = "month";
-    await openDate(iso);
+    if (isMobileLayout() && preferEntryId) {
+      await openEntry(preferEntryId, { dateIso: iso, skipSave: true });
+    } else {
+      await openDate(iso);
+    }
     updateGotoDayButton();
   }
 
@@ -1537,6 +1575,13 @@
       await refreshDayEntries(iso);
       if (state.tab === "calendar" && state.calMode === "month") renderCalendar();
       else if (state.tab !== "calendar" && state.tab !== "account") loadTimeline(state.tab);
+      if (isMobileLayout()) {
+        // Prefer single-pane editing on phones; keep user's desktop preference intact.
+        if (state.editorView === "split" && !state.trashView) {
+          setEditorView("edit", { persist: false });
+        }
+        setMobilePane("editor");
+      }
     } finally {
       state.openingDate = false;
     }
@@ -1562,6 +1607,16 @@
       state.cal.year = y;
       state.cal.month = m;
       const rows = await refreshDayEntries(iso);
+
+      // Mobile calendar: stop on the day-entry picker so multi-entry days are easy to choose.
+      if (isMobileLayout() && state.tab === "calendar" && state.calMode === "month") {
+        state.selectedEntryId = rows.find((r) => r.id === state.selectedEntryId)?.id || null;
+        renderDayEntryList();
+        renderCalendar();
+        setMobilePane("day");
+        return;
+      }
+
       if (rows.length) {
         const prefer =
           rows.find((r) => r.id === state.selectedEntryId) || rows[0];
@@ -2503,6 +2558,10 @@
   });
 
   initThemeControls();
+  setMobilePane("list");
+  window.addEventListener("resize", () => {
+    syncMobileChrome();
+  });
   boot().catch((e) => {
     $("#auth-error").textContent = e.message || "无法连接服务";
     show($("#view-auth"));
