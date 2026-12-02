@@ -57,6 +57,33 @@ html[data-theme="dark"] {
 }
 
 * { box-sizing: border-box; }
+
+/* Semi-hidden scrollbars site-wide: invisible until hover */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+*:hover {
+  scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted) 65%, transparent);
+}
+
 html, body {
   margin: 0;
   height: 100%;
@@ -286,27 +313,6 @@ button, input, textarea { font: inherit; }
 #calendar-wrap {
   /* Calendar + day-entry list scroll together as one column */
   overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-#calendar-wrap:hover {
-  scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
-}
-#calendar-wrap::-webkit-scrollbar {
-  width: 6px;
-}
-#calendar-wrap::-webkit-scrollbar-track {
-  background: transparent;
-}
-#calendar-wrap::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 999px;
-}
-#calendar-wrap:hover::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--muted) 40%, transparent);
-}
-#calendar-wrap::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--muted) 65%, transparent);
 }
 #timeline-wrap {
   overflow: hidden;
