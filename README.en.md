@@ -8,6 +8,20 @@ FastAPI + MySQL + a static web UI. **MySQL stores indexes and metadata only**; e
 
 Default URL: `http://<host>:8787`
 
+### Screenshots
+
+> Demo mockups with **fictional sample content** only — no real diary data.
+
+<p align="center">
+  <img src="docs/screenshots/desktop-calendar.jpg" alt="Calendar and same-day entries (demo)" width="820" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/desktop-editor-dark.jpg" alt="Dark theme editor (demo)" width="820" />
+  &nbsp;
+  <img src="docs/screenshots/mobile-day-list.jpg" alt="Mobile day entry list (demo)" width="280" />
+</p>
+
 ---
 
 ## Features
