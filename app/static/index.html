@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f6b6b" />
+  <title>Diary</title>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem("diary_theme") || "system";
+        var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var theme = pref === "dark" || (pref === "system" && dark) ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.setAttribute("data-theme-pref", pref);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.content = theme === "dark" ? "#12181e" : "#0f6b6b";
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/css/app.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+  <div id="autosave-banner" class="autosave-banner hidden" role="alert">
+    <span id="autosave-banner-text">自动保存失败</span>
+    <button type="button" id="autosave-retry" class="btn ghost sm">重试</button>
+  </div>
+  <div id="transfer-toast" class="transfer-toast hidden" aria-live="polite">
+    <div id="transfer-toast-text" class="transfer-toast-text">处理中…</div>
+    <div class="transfer-bar"><div id="transfer-bar-fill" class="transfer-bar-fill"></div></div>
+  </div>
+  <div id="app">
+    <section id="view-auth" class="view hidden">
+      <div class="auth-card">
+        <div class="row" style="justify-content: space-between; align-items: flex-start; gap: 12px;">
+          <div>
+            <h1>Diary</h1>
+            <p class="muted" id="auth-hint">内网日记</p>
+          </div>
+          <div class="theme-switch" role="group" aria-label="主题">
+            <button type="button" data-theme-set="system" title="跟随系统">自动</button>
+            <button type="button" data-theme-set="light" title="浅色">浅色</button>
+            <button type="button" data-theme-set="dark" title="深色">深色</button>
+          </div>
+        </div>
+        <form id="auth-form">
+          <label>用户名<input id="auth-username" autocomplete="username" required /></label>
+          <label>密码<input id="auth-password" type="password" autocomplete="current-password" required /></label>
+          <div class="row gap">
+            <button type="submit" id="btn-login" class="btn primary">登录</button>
+            <button type="button" id="btn-register" class="btn ghost hidden">注册</button>
+          </div>
+          <p id="auth-error" class="error"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="view-main" class="view hidden">
+      <header class="topbar">
+        <div class="brand">Diary</div>
+        <div class="top-actions row gap wrap">
+          <div class="theme-switch" role="group" aria-label="主题">
+            <button type="button" data-theme-set="system" title="跟随系统">自动</button>
+            <button type="button" data-theme-set="light" title="浅色">浅色</button>
+            <button type="button" data-theme-set="dark" title="深色">深色</button>
+          </div>
+          <button id="btn-account" class="btn ghost sm" type="button">账户</button>
+          <span id="whoami" class="muted"></span>
+          <button id="btn-logout" class="btn ghost sm">退出</button>
+        </div>
+      </header>
+
+      <nav class="tabs">
+        <button data-tab="calendar" class="tab active">日历</button>
+        <button data-tab="timeline" class="tab">时间线</button>
+        <button data-tab="stars" class="tab">星标</button>
+        <button data-tab="trash" class="tab">回收站</button>
+        <button data-tab="account" class="tab">账户</button>
+      </nav>
+
+      <main id="main-layout" class="layout">
+        <aside id="panel-list" class="panel">
+          <div id="calendar-wrap" class="block">
+            <div class="cal-head">
+              <button id="cal-prev" class="btn ghost sm" title="上一个月">‹</button>
+              <button id="cal-title" class="cal-title-btn" title="选择月份"></button>
+              <button id="cal-next" class="btn ghost sm" title="下一个月">›</button>
+            </div>
+            <div id="month-picker" class="month-picker hidden" aria-label="选择月份">
+              <div class="month-picker-year">
+                <button type="button" id="mp-prev-year" class="btn ghost sm" title="上一年">‹</button>
+                <span id="mp-year"></span>
+                <button type="button" id="mp-next-year" class="btn ghost sm" title="下一年">›</button>
+              </div>
+              <div id="mp-grid" class="month-picker-grid"></div>
+            </div>
+            <div class="cal-nav-extra row gap">
+              <button id="cal-today" class="btn ghost sm">今天</button>
+              <button id="cal-year-toggle" class="btn ghost sm">年视图</button>
+            </div>
+            <div id="month-view">
+              <div class="cal-weekdays">
+                <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+              </div>
+              <div id="cal-grid" class="cal-grid"></div>
+            </div>
+            <div id="day-entries" class="day-entries">
+              <div class="day-entries-head">
+                <strong id="day-entries-title">当日日记</strong>
+                <button type="button" id="btn-new-entry" class="btn ghost sm" title="同一天再写一篇">新建一篇</button>
+              </div>
+              <div id="day-entry-list" class="day-entry-list"></div>
+            </div>
+          </div>
+
+          <div id="timeline-wrap" class="block hidden">
+            <div id="search-box" class="search-box collapsed">
+              <button type="button" id="btn-search-toggle" class="search-toggle" title="展开搜索">
+                <span class="search-toggle-label">搜索</span>
+                <span id="search-active-dot" class="search-active-dot hidden" aria-hidden="true"></span>
+              </button>
+              <div id="search-panel" class="search-panel">
+                <div class="search-row">
+                  <input id="search-q" placeholder="搜索正文 / 标签 / 情绪" />
+                  <button type="button" id="btn-search" class="btn ghost sm">搜索</button>
+                  <button type="button" id="btn-search-collapse" class="btn ghost sm" title="收起">收起</button>
+                </div>
+                <div class="search-filters">
+                  <select id="search-mood" title="情绪">
+                    <option value="">全部情绪</option>
+                  </select>
+                  <input id="search-tag" placeholder="标签" list="tag-suggestions" />
+                  <input id="search-from" type="date" title="开始日期" />
+                  <input id="search-to" type="date" title="结束日期" />
+                </div>
+                <datalist id="tag-suggestions"></datalist>
+              </div>
+            </div>
+            <div id="timeline-list" class="entry-list"></div>
+          </div>
+        </aside>
+
+        <section id="panel-year" class="panel year-panel hidden">
+          <div class="year-head">
+            <button id="year-prev" class="btn ghost sm">‹</button>
+            <h2 id="year-title"></h2>
+            <button id="year-next" class="btn ghost sm">›</button>
+            <button id="year-back-month" class="btn ghost sm">回到月视图</button>
+          </div>
+          <div id="year-stats" class="year-stats" aria-label="日记统计"></div>
+          <div id="year-grid" class="year-grid"></div>
+        </section>
+
+        <section id="panel-editor" class="panel editor-panel">
+          <div class="editor-toolbar">
+            <div class="editor-title-block">
+              <div class="editor-title-row">
+                <h2 id="editor-date">选择一天</h2>
+                <button type="button" id="btn-goto-day" class="btn ghost sm" disabled title="在日历中查看这一天的全部篇目">这一天</button>
+                <div id="mood-picker" class="mood-picker">
+                  <button type="button" id="mood-toggle" class="meta-inline mood-toggle" title="情绪（可多选/可新增）">情绪</button>
+                  <div id="mood-menu" class="mood-menu tag-menu hidden" role="listbox" aria-label="选择情绪">
+                    <div id="mood-menu-list"></div>
+                    <div class="tag-add-row">
+                      <input id="mood-add-input" type="text" placeholder="新情绪，回车添加" maxlength="32" />
+                    </div>
+                  </div>
+                </div>
+                <div id="tag-picker" class="mood-picker">
+                  <button type="button" id="tag-toggle" class="meta-inline mood-toggle" title="标签（可多选）">标签</button>
+                  <div id="tag-menu" class="mood-menu tag-menu hidden" role="listbox" aria-label="选择标签">
+                    <div id="tag-menu-list"></div>
+                    <div class="tag-add-row">
+                      <input id="tag-add-input" type="text" placeholder="新标签，回车添加" maxlength="32" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p id="editor-entry-title" class="entry-subtitle muted sm hidden"></p>
+              <p id="editor-meta" class="muted sm"></p>
+            </div>
+            <div class="row gap wrap">
+              <div class="view-switch" id="view-switch" role="group" aria-label="编辑视图">
+                <button type="button" data-view="edit" class="view-btn">编辑</button>
+                <button type="button" data-view="split" class="view-btn active">分栏</button>
+                <button type="button" data-view="preview" class="view-btn">预览</button>
+              </div>
+              <div class="view-switch hidden" id="split-orient-switch" role="group" aria-label="分栏方向">
+                <button type="button" data-orient="horizontal" class="view-btn active" title="左右分栏">左右</button>
+                <button type="button" data-orient="vertical" class="view-btn" title="上下分栏">上下</button>
+              </div>
+              <button type="button" id="btn-editor-focus" class="btn ghost sm" title="放大编辑区，减少干扰（Esc 退出）">放大</button>
+              <button id="btn-star" class="btn ghost sm" disabled>☆ 星标</button>
+              <button id="btn-history" class="btn ghost sm" disabled>历史</button>
+              <button id="btn-delete" class="btn danger ghost sm" disabled>删除</button>
+              <button id="btn-save" class="btn primary sm" disabled>保存</button>
+            </div>
+          </div>
+
+          <div id="md-toolbar" class="md-toolbar">
+            <button type="button" data-md="bold" title="粗体 Ctrl+B"><b>B</b></button>
+            <button type="button" data-md="italic" title="斜体 Ctrl+I"><i>I</i></button>
+            <button type="button" data-md="strike" title="删除线"><s>S</s></button>
+            <span class="md-sep"></span>
+            <button type="button" data-md="h1" title="一级标题">H1</button>
+            <button type="button" data-md="h2" title="二级标题">H2</button>
+            <button type="button" data-md="h3" title="三级标题">H3</button>
+            <span class="md-sep"></span>
+            <button type="button" data-md="quote" title="引用">“”</button>
+            <button type="button" data-md="ul" title="无序列表">• 列表</button>
+            <button type="button" data-md="ol" title="有序列表">1.</button>
+            <button type="button" data-md="task" title="任务列表">☑</button>
+            <span class="md-sep"></span>
+            <button type="button" data-md="code" title="行内代码">code</button>
+            <button type="button" data-md="codeblock" title="代码块">{ }</button>
+            <button type="button" data-md="link" title="链接 Ctrl+K">链接</button>
+            <button type="button" data-md="image" title="插入图片链接">图片</button>
+            <button type="button" id="btn-upload-image" title="上传图片">上传图</button>
+            <button type="button" data-md="hr" title="分割线">―</button>
+            <button type="button" id="btn-upload-file" title="上传附件">附件</button>
+          </div>
+          <input id="file-image" type="file" accept="image/*" class="hidden" />
+          <input id="file-attach" type="file" class="hidden" />
+
+          <div id="attachments-bar" class="attachments-bar hidden">
+            <div class="attachments-head">附件</div>
+            <div id="attachments-list" class="attachments-list"></div>
+          </div>
+
+          <div id="editor-split" class="editor-split view-split">
+            <textarea id="entry-md" placeholder="用 Markdown 写今天…" disabled></textarea>
+            <article id="entry-preview" class="preview markdown-body"></article>
+          </div>
+        </section>
+
+        <section id="panel-account" class="panel account-panel hidden">
+          <div class="account-wrap">
+            <h2>账户管理</h2>
+            <p class="muted sm">管理当前登录账号的基本信息与安全设置</p>
+
+            <div class="account-card">
+              <h3>账号信息</h3>
+              <div class="account-kv"><span>用户名</span><strong id="account-username">-</strong></div>
+              <div class="account-kv"><span>身份</span><strong id="account-role">-</strong></div>
+              <div class="account-kv"><span>用户 ID</span><strong id="account-id">-</strong></div>
+              <div class="account-kv"><span>创建时间</span><strong id="account-created">-</strong></div>
+            </div>
+
+            <div class="account-card">
+              <h3>外观</h3>
+              <p class="muted sm">主题保存在本机浏览器，不影响其他设备。</p>
+              <div class="theme-pref">
+                <div class="theme-switch" role="group" aria-label="主题偏好">
+                  <button type="button" data-theme-set="system" title="跟随系统">自动</button>
+                  <button type="button" data-theme-set="light" title="浅色">浅色</button>
+                  <button type="button" data-theme-set="dark" title="深色">深色</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="admin-users-card" class="account-card hidden">
+              <h3>用户管理（管理员）</h3>
+              <p class="muted sm">管理员可新增用户，并设置身份与启用状态。普通用户只能管理自己的日记。</p>
+              <form id="form-create-user" class="account-form">
+                <div class="form-grid">
+                  <label>用户名<input id="create-username" required minlength="2" maxlength="64" /></label>
+                  <label>初始密码<input id="create-password" type="password" required minlength="6" autocomplete="new-password" /></label>
+                  <label>身份
+                    <select id="create-role">
+                      <option value="user">普通用户</option>
+                      <option value="admin">管理员</option>
+                    </select>
+                  </label>
+                </div>
+                <button type="submit" class="btn primary sm">新增用户</button>
+                <p id="create-user-msg" class="form-msg"></p>
+              </form>
+              <div id="users-list" class="users-list"></div>
+            </div>
+
+            <div id="admin-settings-card" class="account-card hidden">
+              <h3>系统配置（管理员）</h3>
+              <p class="muted sm">这些配置立即生效，影响全站用户。</p>
+              <form id="form-settings" class="account-form">
+                <div class="form-grid-2">
+                  <label>站点名称<input id="cfg-app-name" maxlength="64" required /></label>
+                  <label>开放注册
+                    <select id="cfg-allow-register">
+                      <option value="false">关闭</option>
+                      <option value="true">开启</option>
+                    </select>
+                  </label>
+                  <label>历史版本保留条数 / 篇<input id="cfg-max-revisions" type="number" min="1" max="500" required /></label>
+                  <label>回收站保留天数<input id="cfg-trash-days" type="number" min="1" max="3650" required /></label>
+                  <label>登录有效期（小时）<input id="cfg-token-hours" type="number" min="1" max="8760" required /></label>
+                  <label>自动保存延迟（毫秒）<input id="cfg-autosave-ms" type="number" min="500" max="60000" required /></label>
+                  <label>密码最短长度<input id="cfg-min-password" type="number" min="6" max="64" required /></label>
+                  <label>默认编辑视图
+                    <select id="cfg-default-view">
+                      <option value="edit">编辑</option>
+                      <option value="split">分栏</option>
+                      <option value="preview">预览</option>
+                    </select>
+                  </label>
+                  <label>默认分栏方向
+                    <select id="cfg-default-orient">
+                      <option value="horizontal">左右</option>
+                      <option value="vertical">上下</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="row gap wrap" style="margin-top:8px">
+                  <button type="submit" class="btn primary sm">保存配置</button>
+                  <button type="button" id="btn-purge-trash" class="btn ghost sm">清理过期回收站</button>
+                </div>
+                <p id="settings-msg" class="form-msg"></p>
+              </form>
+            </div>
+
+            <div class="account-card">
+              <h3>修改用户名</h3>
+              <form id="form-username" class="account-form">
+                <label>新用户名<input id="new-username" required minlength="2" maxlength="64" /></label>
+                <label>当前密码确认<input id="username-password" type="password" required autocomplete="current-password" /></label>
+                <button type="submit" class="btn primary sm">保存用户名</button>
+                <p id="username-msg" class="form-msg"></p>
+              </form>
+            </div>
+
+            <div class="account-card">
+              <h3>修改密码</h3>
+              <form id="form-password" class="account-form">
+                <label>当前密码<input id="current-password" type="password" required autocomplete="current-password" /></label>
+                <label>新密码<input id="new-password" type="password" required minlength="6" autocomplete="new-password" /></label>
+                <label>确认新密码<input id="new-password2" type="password" required minlength="6" autocomplete="new-password" /></label>
+                <button type="submit" class="btn primary sm">更新密码</button>
+                <p id="password-msg" class="form-msg"></p>
+              </form>
+            </div>
+
+            <div class="account-card">
+              <h3>导入 / 导出</h3>
+              <p class="muted sm">导出为 ZIP（正文 Markdown + meta.json + 附件）。导入支持同结构 ZIP，或单个 YYYY-MM-DD.md。</p>
+              <div class="row gap wrap">
+                <button type="button" id="btn-export" class="btn primary sm">导出全部</button>
+                <button type="button" id="btn-import" class="btn ghost sm">导入文件</button>
+                <input id="file-import" type="file" accept=".zip,.md,application/zip,text/markdown" class="hidden" />
+              </div>
+              <p id="import-msg" class="form-msg"></p>
+            </div>
+
+            <div id="admin-backup-card" class="account-card hidden">
+              <h3>数据库备份（管理员）</h3>
+              <p class="muted sm">只备份 MySQL 里的站点/索引元数据。日记正文与附件本来就在磁盘（RAID）上，不必再额外备份一份文本。</p>
+              <div class="row gap wrap">
+                <button type="button" id="btn-db-backup" class="btn primary sm">立即备份数据库</button>
+                <button type="button" id="btn-db-backup-refresh" class="btn ghost sm">刷新列表</button>
+              </div>
+              <p id="backup-msg" class="form-msg"></p>
+              <div id="backup-list" class="backup-list muted sm"></div>
+            </div>
+
+            <div class="account-card danger-zone">
+              <h3>会话</h3>
+              <p class="muted sm">退出后需要重新登录才能继续写日记。</p>
+              <button id="btn-logout-account" type="button" class="btn danger ghost sm">退出登录</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </section>
+  </div>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title">历史版本</h3>
+        <button id="modal-close" class="btn ghost sm">关闭</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

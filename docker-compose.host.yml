@@ -1,0 +1,18 @@
+# Host-network deploy for environments that already have MySQL on the host
+# (typical NAS / intranet setups). Does not start a bundled MySQL.
+#
+#   docker compose -f docker-compose.host.yml up -d --build
+#
+services:
+  diary:
+    build: .
+    image: diary:local
+    container_name: diary
+    restart: always
+    network_mode: host
+    env_file:
+      - .env
+    volumes:
+      - ./app:/app/app
+      - ./scripts:/app/scripts
+      - ./data:/app/data
