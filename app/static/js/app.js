@@ -32,7 +32,13 @@
     monthsWithEntries: {}, // { "2024": Set(1,2,3) } cached lightly
     themePref: localStorage.getItem("diary_theme") || "system", // system | light | dark
     mobilePane: "list", // list | day | editor (mobile step flow)
+    lastRevisionAt: 0,
+    lastRevisionContent: "",
+    revisionCheckTimer: null,
   };
+
+  const REVISION_INTERVAL_MS = 2 * 60 * 1000;
+  const REVISION_CHECK_MS = 15 * 1000;
 
   function roleLabel(role) {
     return role === "admin" ? "管理员" : "普通用户";
@@ -471,6 +477,7 @@
     hide($("#view-auth"));
     show($("#view-main"));
     setEditorView(state.editorView);
+    ensureRevisionWatcher();
     loadMetaOptions().finally(() => {
       switchTab(state.tab);
       const today = new Date();
@@ -746,6 +753,35 @@
         showAutosaveError(e.message || "未知错误");
       });
     }, state.autosaveDelayMs || 1500);
+  }
+
+  function resetRevisionTracking(content) {
+    state.lastRevisionAt = Date.now();
+    state.lastRevisionContent = content || "";
+  }
+
+  function markRevisionCheckpoint(content) {
+    state.lastRevisionAt = Date.now();
+    state.lastRevisionContent = content || "";
+  }
+
+  function ensureRevisionWatcher() {
+    if (state.revisionCheckTimer) return;
+    state.revisionCheckTimer = setInterval(() => {
+      maybeTimedRevision().catch(() => {});
+    }, REVISION_CHECK_MS);
+  }
+
+  async function maybeTimedRevision() {
+    if (state.saving || state.trashView || state.openingDate) return;
+    if (!state.selectedDate || !state.selectedEntryId) return;
+    if ($("#entry-md")?.disabled) return;
+    const content = $("#entry-md")?.value || "";
+    if (!(content || "").trim()) return;
+    const due = Date.now() - (state.lastRevisionAt || 0) >= REVISION_INTERVAL_MS;
+    const changed = content !== (state.lastRevisionContent || "");
+    if (!due || !changed) return;
+    await saveEntry({ silent: true, forceRevision: true });
   }
 
   function exitTrashEditor() {
@@ -1521,6 +1557,7 @@
     state.selectedDate = iso || entry.entry_date;
     state.selectedEntryId = entry.id || null;
     state.dirty = false;
+    resetRevisionTracking(entry.content_md || "");
     $$("#view-switch .view-btn").forEach((btn) => { btn.disabled = false; });
     $("#editor-date").textContent = formatDateTitle(state.selectedDate);
     renderEditorTitle(entry.title || "");
@@ -1766,6 +1803,9 @@
   async function saveEntry(opts = {}) {
     if (!state.selectedDate || state.saving) return;
     const silent = !!opts.silent;
+    const forceRevision = !!opts.forceRevision;
+    const content = $("#entry-md").value;
+    const createRevision = !silent || forceRevision;
     const ta = $("#entry-md");
     const scrollTop = ta ? ta.scrollTop : 0;
     const preview = $("#entry-preview");
@@ -1777,10 +1817,10 @@
         state.selectedEntryId = created.id;
       }
       const body = {
-        content_md: $("#entry-md").value,
+        content_md: content,
         moods: getSelectedMoods(),
         tags: getSelectedTags(),
-        create_revision: !silent,
+        create_revision: createRevision,
       };
       const entry = await api(`/api/entries/${state.selectedEntryId}`, {
         method: "PUT",
@@ -1790,11 +1830,16 @@
       state.dirty = false;
       clearAutosave();
       hideAutosaveError();
+      if (createRevision) markRevisionCheckpoint(content);
       state.currentAttachments = entry.attachments || state.currentAttachments || [];
       if (!silent) renderAttachments();
-      $("#editor-meta").textContent = silent
-        ? `已自动保存 ${formatTime(entry.updated_at)}`
-        : `已保存 ${formatTime(entry.updated_at)}`;
+      if (!silent) {
+        $("#editor-meta").textContent = `已保存 ${formatTime(entry.updated_at)}`;
+      } else if (forceRevision) {
+        $("#editor-meta").textContent = `已自动存档 ${formatTime(entry.updated_at)}`;
+      } else {
+        $("#editor-meta").textContent = `已自动保存 ${formatTime(entry.updated_at)}`;
+      }
       $("#btn-star").disabled = false;
       $("#btn-history").disabled = false;
       $("#btn-delete").disabled = false;

@@ -842,15 +842,31 @@ def update_entry(
         meta_changed = True
     if content_changed:
         _apply_content(name, entry, content)
-        # Autosave writes the live body; history snapshots only when create_revision=True.
-        if body.create_revision:
-            _add_revision(db, name, entry, content)
         op = "revive" if revived else "update"
     elif meta_changed:
         entry.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         op = "meta_update"
     else:
         op = "noop"
+
+    # Explicit save (create_revision=True) must still snapshot after autosave.
+    # Autosave already wrote the live body, so content_changed is often false on
+    # the subsequent manual Save / Ctrl+S — compare against the latest revision.
+    if body.create_revision:
+        last_ver = db.scalar(
+            select(func.max(EntryRevision.version)).where(EntryRevision.entry_id == entry.id)
+        )
+        if last_ver is None:
+            if (content or "").strip():
+                _add_revision(db, name, entry, content)
+                if op == "noop":
+                    op = "revision"
+        else:
+            prev = storage.read_revision(name, entry.entry_date, entry.id, int(last_ver)) or ""
+            if prev != (content or ""):
+                _add_revision(db, name, entry, content)
+                if op == "noop":
+                    op = "revision"
 
     db.commit()
     db.refresh(entry)
